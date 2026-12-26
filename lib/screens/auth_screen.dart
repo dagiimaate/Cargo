@@ -63,59 +63,56 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget field(
-    String label,
-    String hint,
-    IconData icon,
-    TextEditingController controller, {
-    bool secret = false,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-        ),
-        const SizedBox(height: 7),
-        TextField(
-          controller: controller,
-          obscureText: secret && hidden,
-          keyboardType: controller == phone
-              ? TextInputType.phone
-              : TextInputType.text,
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: const TextStyle(color: Colors.blueGrey, fontSize: 13),
-            prefixIcon: Icon(icon, size: 20),
-            suffixIcon: secret
-                ? IconButton(
-                    icon: Icon(
-                      hidden
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                    ),
-                    onPressed: () {
-                      setState(() => hidden = !hidden);
-                    },
-                  )
-                : null,
-            filled: true,
-            fillColor: Colors.white,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide.none,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0xffD7DFEA)),
+  String hint,
+  IconData icon,
+  TextEditingController controller, {
+  bool secret = false,
+}) {
+  return Column(
+    children: [
+      TextField(
+        controller: controller,
+        obscureText: secret && hidden,
+        keyboardType: controller == phone
+            ? TextInputType.phone
+            : TextInputType.text,
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: const TextStyle(
+            color: Colors.blueGrey,
+            fontSize: 13,
+          ),
+          prefixIcon: Icon(icon, size: 20),
+          suffixIcon: secret
+              ? IconButton(
+                  icon: Icon(
+                    hidden
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                  onPressed: () {
+                    setState(() => hidden = !hidden);
+                  },
+                )
+              : null,
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide.none,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(
+              color: Color(0xffD7DFEA),
             ),
           ),
         ),
-        const SizedBox(height: 18),
-      ],
-    );
-  }
-
+      ),
+      const SizedBox(height: 18),
+    ],
+  );
+}
   @override
   Widget build(BuildContext context) {
     final register = widget.register;
@@ -139,15 +136,9 @@ class _AuthScreenState extends State<AuthScreen> {
           children: [
             if (!register) ...[
               const SizedBox(height: 30),
-              const Icon(
-                Icons.inventory_2_rounded,
-                size: 85,
-                color: Color(0xff1976D2),
-              ),
-              const SizedBox(height: 12),
               const Center(
                 child: Text(
-                  '«КАРГО»',
+                  'КАРГО',
                   style: TextStyle(fontSize: 27, fontWeight: FontWeight.bold),
                 ),
               ),
@@ -167,33 +158,23 @@ class _AuthScreenState extends State<AuthScreen> {
 
             const SizedBox(height: 6),
 
-            Text(
-              register
-                  ? 'Системд хэрэглэгчээр бүртгүүлэх'
-                  : 'Ачаагаа бүртгэж, явцыг хянах',
-              style: const TextStyle(color: Colors.blueGrey),
-            ),
-
             const SizedBox(height: 25),
 
             if (register)
               field(
-                'Нэр',
                 'Өөрийн нэрээ оруулна уу',
                 Icons.person_outline,
                 name,
               ),
 
             field(
-              'Утасны дугаар',
-              '8 оронтой утас (6-9-өөр эхэлнэ)',
+              'Утасны дугаараа оруулна уу',
               Icons.phone_outlined,
               phone,
             ),
 
             field(
-              'Нууц үг',
-              'Хамгийн багадаа 6 тэмдэгт',
+              'Нууц үгээ оруулна уу',
               Icons.lock_outline,
               password,
               secret: true,
@@ -201,7 +182,6 @@ class _AuthScreenState extends State<AuthScreen> {
 
             if (register)
               field(
-                'Нууц үг давтах',
                 'Нууц үгээ дахин оруулна уу',
                 Icons.lock_outline,
                 confirm,
@@ -250,29 +230,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 register ? 'Нэвтрэх хэсэг рүү буцах' : 'Шинээр бүртгүүлэх',
               ),
             ),
-
-            if (!register) ...[
-              const SizedBox(height: 30),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xffDFE9F6),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Туршилтын админ',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    SizedBox(height: 5),
-                    Text('README-д заасан утас, нууц үгээр орно'),
-                  ],
-                ),
-              ),
             ],
-          ],
         ),
       ),
     );
