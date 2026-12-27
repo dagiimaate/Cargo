@@ -1,9 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/shipment.dart';
 import '../core/rules.dart';
+import '../data/local/shipment_dao.dart';
 
 class ShipmentRepository {
+  final ShipmentDao dao = ShipmentDao();
+
   FirebaseFirestore get db => FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get items =>
@@ -36,25 +40,44 @@ class ShipmentRepository {
     );
   }
 
-  Stream<List<Shipment>> watch(String uid, bool admin) {
+  Stream<List<Shipment>> watch(String uid, bool admin) async* {
+    final accountId = admin ? 'admin_$uid' : 'customer_$uid';
+
+    try {
+      final localItems = await dao.getAll(accountId);
+
+      if (localItems.isNotEmpty) {
+        yield localItems;
+      }
+    } catch (e) {
+      debugPrint('SQLite read error: $e');
+    }
+
     final Query<Map<String, dynamic>> query = admin
         ? items
         : items.where('ownerUid', isEqualTo: uid);
 
-    return query
+    final stream = query
         .snapshots(includeMetadataChanges: true)
         .where(
           (snapshot) =>
               !snapshot.metadata.hasPendingWrites &&
               !snapshot.metadata.isFromCache,
-        )
-        .map((snapshot) {
-          final list = snapshot.docs.map(decode).toList();
+        );
 
-          list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    await for (final snapshot in stream) {
+      final list = snapshot.docs.map(decode).toList();
 
-          return list;
-        });
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+      yield list;
+
+      try {
+        await dao.saveAll(accountId, list);
+      } catch (e) {
+        debugPrint('SQLite save error: $e');
+      }
+    }
   }
 
   Future<void> save(

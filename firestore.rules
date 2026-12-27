@@ -1,0 +1,179 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function me() {
+      return get(
+        /databases/$(database)/documents/users/$(request.auth.uid)
+      ).data;
+    }
+
+    function admin() {
+      return request.auth != null && me().role == 'admin';
+    }
+
+    function customer() {
+      return request.auth != null && me().role == 'customer';
+    }
+
+    function mine(d) {
+      return customer() && d.ownerUid == request.auth.uid;
+    }
+
+    function named(d) {
+      return d.name is string
+        && d.name.size() > 0
+        && d.name.size() <= 50;
+    }
+
+    match /users/{uid} {
+      allow get: if request.auth != null
+        && request.auth.uid == uid;
+
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys()
+          .hasOnly(['name', 'phone', 'role'])
+        && named(request.resource.data)
+        && request.resource.data.role == 'customer'
+        && request.resource.data.phone.matches('^[6-9][0-9]{7}$')
+        && request.auth.token.email ==
+          request.resource.data.phone + '@cargo.example.com';
+
+      allow update: if request.auth != null
+        && request.auth.uid == uid
+        && named(request.resource.data)
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['name']);
+
+      allow delete: if false;
+    }
+
+    function validCode(code) {
+      return code is string
+        && code.matches('^[A-Z0-9]{8,20}$');
+    }
+
+    function shipmentPath(id) {
+      return /databases/$(database)/documents/shipments/$(id);
+    }
+
+    function codePath(code) {
+      return /databases/$(database)/documents/trackingCodes/$(code);
+    }
+
+    match /trackingCodes/{code} {
+      allow get: if customer();
+
+      allow create: if customer()
+        && validCode(code)
+        && request.resource.data.keys().hasOnly(['id'])
+        && request.resource.data.id.matches('^[a-zA-Z0-9]{20}$')
+        && mine(getAfter(
+          shipmentPath(request.resource.data.id)
+        ).data)
+        && getAfter(
+          shipmentPath(request.resource.data.id)
+        ).data.code == code;
+
+      allow delete: if customer()
+        && mine(get(shipmentPath(resource.data.id)).data)
+        && (!existsAfter(shipmentPath(resource.data.id))
+          || getAfter(
+            shipmentPath(resource.data.id)
+          ).data.code != code);
+    }
+
+    match /shipments/{id} {
+
+      function details(d) {
+        return validCode(d.code)
+          && getAfter(codePath(d.code)).data.id == id
+          && d.description is string
+          && d.description.size() > 0
+          && d.description.size() <= 1000;
+      }
+
+      function createItem(d) {
+        return mine(d)
+          && id.matches('^[a-zA-Z0-9]{20}$')
+          && d.keys().hasOnly([
+            'ownerUid',
+            'ownerPhone',
+            'ownerName',
+            'code',
+            'description',
+            'createdAt',
+            'stage',
+            'weight',
+            'history'
+          ])
+          && d.ownerPhone == me().phone
+          && d.ownerName == me().name
+          && d.stage == 'registered'
+          && d.weight == null
+          && d.createdAt == request.time
+          && d.history == {'registered': request.time}
+          && details(d);
+      }
+
+      function edit(a, b) {
+        return mine(a)
+          && a.stage == 'registered'
+          && b.diff(a).affectedKeys()
+            .hasOnly(['code', 'description'])
+          && details(b)
+          && (a.code == b.code
+            || !existsAfter(codePath(a.code)));
+      }
+
+      function weigh(a, b) {
+        return a.stage == 'warehouse'
+          && b.diff(a).affectedKeys().hasOnly(['weight'])
+          && b.weight is number
+          && b.weight > 0
+          && b.weight <= 1000;
+      }
+
+      function advance(a, b) {
+        return b.diff(a).affectedKeys()
+          .hasOnly(['stage', 'history'])
+          && (
+            (a.stage == 'registered'
+              && b.stage == 'warehouse')
+            || (a.stage == 'warehouse'
+              && b.stage == 'transit'
+              && a.weight is number
+              && a.weight > 0
+              && a.weight <= 1000)
+            || (a.stage == 'transit'
+              && b.stage == 'arrived')
+            || (a.stage == 'arrived'
+              && b.stage == 'delivered')
+          )
+          && !(b.stage in a.history)
+          && b.history.diff(a.history)
+            .affectedKeys().hasOnly([b.stage])
+          && b.history[b.stage] == request.time;
+      }
+
+      allow read: if admin() || mine(resource.data);
+
+      allow create: if createItem(request.resource.data);
+
+      allow update: if edit(
+          resource.data,
+          request.resource.data
+        )
+        || (admin() && (
+          weigh(resource.data, request.resource.data)
+          || advance(resource.data, request.resource.data)
+        ));
+
+      allow delete: if mine(resource.data)
+        && resource.data.stage == 'registered'
+        && !existsAfter(codePath(resource.data.code));
+    }
+  }
+}
