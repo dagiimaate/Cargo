@@ -20,6 +20,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final confirm = TextEditingController();
 
   bool hidden = true;
+  bool confirmHidden = true;
 
   @override
   void dispose() {
@@ -34,8 +35,12 @@ class _AuthScreenState extends State<AuthScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  void submit() {
+  Future<void> submit() async {
     final auth = context.read<AuthProvider>();
+
+    if (auth.loading) return;
+
+    FocusScope.of(context).unfocus();
 
     if (widget.register) {
       if (password.text != confirm.text) {
@@ -43,79 +48,98 @@ class _AuthScreenState extends State<AuthScreen> {
         return;
       }
 
-      final success = auth.register(
+      final success = await auth.register(
         name.text.trim(),
         phone.text.trim(),
         password.text,
       );
 
+      if (!mounted) return;
+
       if (success) {
-        message('Амжилттай бүртгүүллээ');
+        message('Бүртгэл амжилттай');
         context.go('/login');
       } else {
-        message('Мэдээлэл буруу эсвэл утас бүртгэлтэй байна');
+        message(auth.error ?? 'Бүртгэл амжилтгүй');
       }
     } else {
-      if (!auth.login(phone.text.trim(), password.text)) {
-        message('Утас эсвэл нууц үг буруу');
+      final success = await auth.login(phone.text.trim(), password.text);
+
+      if (!mounted) return;
+
+      if (!success) {
+        message(auth.error ?? 'Нэвтрэхэд алдаа гарлаа');
       }
     }
   }
 
   Widget field(
-  String hint,
-  IconData icon,
-  TextEditingController controller, {
-  bool secret = false,
-}) {
-  return Column(
-    children: [
-      TextField(
-        controller: controller,
-        obscureText: secret && hidden,
-        keyboardType: controller == phone
-            ? TextInputType.phone
-            : TextInputType.text,
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: const TextStyle(
-            color: Colors.blueGrey,
-            fontSize: 13,
-          ),
-          prefixIcon: Icon(icon, size: 20),
-          suffixIcon: secret
-              ? IconButton(
-                  icon: Icon(
-                    hidden
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                  ),
-                  onPressed: () {
-                    setState(() => hidden = !hidden);
-                  },
-                )
-              : null,
-          filled: true,
-          fillColor: Colors.white,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(
-              color: Color(0xffD7DFEA),
+    String hint,
+    IconData icon,
+    TextEditingController controller, {
+    bool secret = false,
+    bool isConfirm = false,
+  }) {
+    final obscure = isConfirm ? confirmHidden : hidden;
+
+    return Column(
+      children: [
+        TextField(
+          controller: controller,
+          obscureText: secret && obscure,
+          keyboardType: controller == phone
+              ? TextInputType.phone
+              : TextInputType.text,
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: const TextStyle(color: Colors.blueGrey, fontSize: 13),
+            prefixIcon: Icon(icon, size: 20),
+            suffixIcon: secret
+                ? IconButton(
+                    icon: Icon(
+                      obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        if (isConfirm) {
+                          confirmHidden = !confirmHidden;
+                        } else {
+                          hidden = !hidden;
+                        }
+                      });
+                    },
+                  )
+                : null,
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: Color(0xffD7DFEA)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(
+                color: Color(0xff193B68),
+                width: 1.5,
+              ),
             ),
           ),
         ),
-      ),
-      const SizedBox(height: 18),
-    ],
-  );
-}
+        const SizedBox(height: 18),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final register = widget.register;
+    final loading = context.watch<AuthProvider>().loading;
 
     return Scaffold(
       backgroundColor: const Color(0xffEAF2FF),
@@ -125,7 +149,7 @@ class _AuthScreenState extends State<AuthScreen> {
               centerTitle: true,
               title: const Text('Бүртгүүлэх'),
               leading: IconButton(
-                onPressed: () => context.go('/login'),
+                onPressed: loading ? null : () => context.go('/login'),
                 icon: const Icon(Icons.arrow_back_ios_new),
               ),
             )
@@ -133,6 +157,7 @@ class _AuthScreenState extends State<AuthScreen> {
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           children: [
             if (!register) ...[
               const SizedBox(height: 30),
@@ -156,22 +181,16 @@ class _AuthScreenState extends State<AuthScreen> {
               style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
             ),
 
-            const SizedBox(height: 6),
-
-            const SizedBox(height: 25),
+            const SizedBox(height: 30),
 
             if (register)
               field(
-                'Өөрийн нэрээ оруулна уу',
+                'Хэрэглэгчийн нэрээ оруулна уу',
                 Icons.person_outline,
                 name,
               ),
 
-            field(
-              'Утасны дугаараа оруулна уу',
-              Icons.phone_outlined,
-              phone,
-            ),
+            field('Утасны дугаараа оруулна уу', Icons.phone_outlined, phone),
 
             field(
               'Нууц үгээ оруулна уу',
@@ -186,51 +205,47 @@ class _AuthScreenState extends State<AuthScreen> {
                 Icons.lock_outline,
                 confirm,
                 secret: true,
-              ),
-
-            if (register)
-              Container(
-                padding: const EdgeInsets.all(14),
-                margin: const EdgeInsets.only(bottom: 20),
-                decoration: BoxDecoration(
-                  color: Colors.white70,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.verified_user_outlined, color: Colors.blue),
-                    SizedBox(width: 10),
-                    Text('Роль: Хэрэглэгч'),
-                  ],
-                ),
+                isConfirm: true,
               ),
 
             FilledButton(
-              onPressed: submit,
+              onPressed: loading ? null : submit,
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xff101927),
+                disabledBackgroundColor: const Color(0xff53647A),
                 minimumSize: const Size.fromHeight(52),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: Text(
-                register ? 'Бүртгүүлэх' : 'Нэвтрэх',
-                style: const TextStyle(fontSize: 16),
-              ),
+              child: loading
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : Text(
+                      register ? 'Бүртгүүлэх' : 'Нэвтрэх',
+                      style: const TextStyle(fontSize: 16),
+                    ),
             ),
 
             const SizedBox(height: 8),
 
             TextButton(
-              onPressed: () {
-                context.go(register ? '/login' : '/register');
-              },
+              onPressed: loading
+                  ? null
+                  : () {
+                      context.go(register ? '/login' : '/register');
+                    },
               child: Text(
                 register ? 'Нэвтрэх хэсэг рүү буцах' : 'Шинээр бүртгүүлэх',
               ),
             ),
-            ],
+          ],
         ),
       ),
     );

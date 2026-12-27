@@ -1,20 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_core/firebase_core.dart';
 
+import 'firebase_options.dart';
 import 'providers/auth_provider.dart';
+import 'providers/shipment_provider.dart';
 import 'router/app_router.dart';
 
-void main() => runApp(const CargoApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  final auth = AuthProvider();
+
+  await auth.restoreSession();
+
+  runApp(CargoApp(auth: auth));
+}
 
 class CargoApp extends StatefulWidget {
-  const CargoApp({super.key});
+  final AuthProvider? auth;
+
+  const CargoApp({super.key, this.auth});
 
   @override
   State<CargoApp> createState() => _CargoAppState();
 }
 
 class _CargoAppState extends State<CargoApp> {
-  final auth = AuthProvider();
+  late final auth = widget.auth ?? AuthProvider();
   late final router = createRouter(auth);
 
   @override
@@ -26,8 +41,11 @@ class _CargoAppState extends State<CargoApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider.value(
-      value: auth,
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: auth),
+        ChangeNotifierProvider(create: (_) => ShipmentProvider(auth)),
+      ],
       child: MaterialApp.router(
         debugShowCheckedModeBanner: false,
         title: 'КАРГО',
